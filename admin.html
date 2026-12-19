@@ -16,7 +16,7 @@ button.s{background:#33414f}button.d{background:#b5473d}
 <div id="app"></div>
 <script>
 var URL_="https://ikuejvqpzewukuljeroj.supabase.co",KEY="sb_publishable_99v1o0TOlp7gtq1CRNSfXA_JVPu9mFK";
-var tok=null,app=document.getElementById("app"),data={licenses:[],devices:[],stats:{}},q="",shown=null,hist={};
+var lastNew=null,tok=null,app=document.getElementById("app"),data={licenses:[],devices:[],stats:{}},q="",shown=null,hist={};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function fd(s){return s?new Date(s).toLocaleString("es-VE"):"—";}
 function api(body){return fetch(URL_+"/functions/v1/must-admin",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+tok},body:JSON.stringify(body)}).then(function(r){return r.json();}).catch(function(){return {ok:false,error:"Sin conexión."};});}
@@ -40,7 +40,7 @@ function load(){
 function draw(){
   var s=data.stats||{};
   var h='<div class="st"><div><b>'+(s.total||0)+'</b><span class="m">Licencias</span></div><div><b>'+(s.active||0)+'</b><span class="m">Activas</span></div><div><b>'+(s.suspended||0)+'</b><span class="m">Suspendidas</span></div><div><b>'+(s.devices||0)+'</b><span class="m">Equipos</span></div></div>';
-  h+='<div class="card"><b>Nueva licencia</b><input id="cn" placeholder="Nombre del cliente"><textarea id="nt" rows="2" placeholder="Notas (opcional)"></textarea><button id="cr">Crear código</button><div id="nw"></div></div>';
+  h+='<div class="card"><b>Nueva licencia</b><input id="cn" placeholder="Nombre del cliente"><textarea id="nt" rows="2" placeholder="Notas (opcional)"></textarea><button id="cr">Crear código</button><div id="nw">'+(lastNew?'<div class="code">'+esc(lastNew)+'</div><div class="m">Guárdalo ahora: solo se muestra una vez.</div><button id="cp">Copiar</button><button class="s" id="hd">Ya lo guardé</button>':'')+'</div></div>';
   h+='<div class="card"><input id="sr" placeholder="Buscar cliente…" value="'+esc(q)+'"><button class="s" id="sb">Buscar</button><button class="s" id="lo">Salir</button></div>';
   data.licenses.forEach(function(l){
     var devs=data.devices.filter(function(d){return d.license_id===l.id;});
@@ -55,13 +55,15 @@ function draw(){
   });
   if(!data.licenses.length)h+='<p class="m">Aún no hay licencias.</p>';
   app.innerHTML=h;
-  document.getElementById("lo").onclick=function(){tok=null;login();};
+  document.getElementById("lo").onclick=function(){tok=null;lastNew=null;login();};
   document.getElementById("sb").onclick=function(){q=document.getElementById("sr").value.trim();load();};
+  var cp=document.getElementById("cp");if(cp)cp.onclick=function(){try{navigator.clipboard.writeText(lastNew);this.textContent="Copiado";}catch(e){this.textContent="Mantén pulsado el código para copiar";}};
+  var hd=document.getElementById("hd");if(hd)hd.onclick=function(){lastNew=null;draw();};
   document.getElementById("cr").onclick=function(){
     var n=document.getElementById("cn").value.trim();if(!n){document.getElementById("nw").innerHTML='<div class="bad">Escribe el nombre del cliente.</div>';return;}
     api({action:"create",customerName:n,notes:document.getElementById("nt").value}).then(function(r){
       if(!r.ok){document.getElementById("nw").innerHTML='<div class="bad">'+esc(r.error||"Error")+'</div>';return;}
-      load();setTimeout(function(){var w=document.getElementById("nw");if(w){w.innerHTML='<div class="code" id="cc">'+esc(r.code)+'</div><div class="m">Guárdalo ahora: solo se muestra una vez.</div><button id="cp">Copiar</button>';document.getElementById("cp").onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(r.code);this.textContent="Copiado";};}},700);
+      lastNew=r.code;load();
     });
   };
   Array.prototype.forEach.call(app.querySelectorAll("button[data-a]"),function(b){b.onclick=function(){
