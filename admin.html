@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Administración de licencias</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0f1419;color:#e8edf2;font:15px/1.4 -apple-system,system-ui,sans-serif;padding:14px;max-width:720px;margin:auto}
+h1{font-size:19px;margin:6px 0 12px}.card{background:#1a222b;border:1px solid #2a3642;border-radius:14px;padding:14px;margin-bottom:12px}
+input,textarea{width:100%;padding:11px;border-radius:9px;border:1px solid #33414f;background:#0f1419;color:#fff;font-size:16px;margin-bottom:8px}
+button{padding:10px 14px;border:0;border-radius:9px;background:#2f9e6e;color:#fff;font-size:14px;font-weight:600;margin:2px 4px 2px 0}
+button.s{background:#33414f}button.d{background:#b5473d}
+.row{display:flex;gap:8px;flex-wrap:wrap}.st{display:flex;gap:8px;margin-bottom:12px}.st div{flex:1;background:#1a222b;border:1px solid #2a3642;border-radius:12px;padding:10px;text-align:center}.st b{display:block;font-size:22px}
+.m{color:#9fb0c0;font-size:13px}.ok{color:#5fd39a}.bad{color:#ff8a80}.code{font:600 20px ui-monospace,monospace;letter-spacing:1px;word-break:break-all;background:#0f1419;padding:12px;border-radius:9px;margin:8px 0}
+</style></head><body>
+<h1>🔑 Licencias · Monitor de baterías</h1>
+<div id="app"></div>
+<script>
+var URL_="https://ikuejvqpzewukuljeroj.supabase.co",KEY="sb_publishable_99v1o0TOlp7gtq1CRNSfXA_JVPu9mFK";
+var tok=null,app=document.getElementById("app"),data={licenses:[],devices:[],stats:{}},q="",shown=null,hist={};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function fd(s){return s?new Date(s).toLocaleString("es-VE"):"—";}
+function api(body){return fetch(URL_+"/functions/v1/must-admin",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY,"Authorization":"Bearer "+tok},body:JSON.stringify(body)}).then(function(r){return r.json();}).catch(function(){return {ok:false,error:"Sin conexión."};});}
+function login(msg){
+  app.innerHTML='<div class="card"><input id="em" type="email" placeholder="Correo" autocomplete="username"><input id="pw" type="password" placeholder="Contraseña" autocomplete="current-password"><button id="lg">Entrar</button><div class="bad" id="er">'+esc(msg||"")+'</div></div>';
+  document.getElementById("lg").onclick=function(){
+    var er=document.getElementById("er");er.textContent="Entrando…";
+    fetch(URL_+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"Content-Type":"application/json","apikey":KEY},body:JSON.stringify({email:document.getElementById("em").value.trim(),password:document.getElementById("pw").value})})
+    .then(function(r){return r.json();}).then(function(j){
+      if(!j.access_token){er.textContent="Correo o contraseña incorrectos.";return;}
+      tok=j.access_token;load();
+    }).catch(function(){er.textContent="Sin conexión.";});
+  };
+}
+function load(){
+  api({action:"dashboard",search:q,limit:250}).then(function(r){
+    if(!r.ok){tok=null;login(r.error||"Acceso denegado.");return;}
+    data=r;draw();
+  });
+}
+function draw(){
+  var s=data.stats||{};
+  var h='<div class="st"><div><b>'+(s.total||0)+'</b><span class="m">Licencias</span></div><div><b>'+(s.active||0)+'</b><span class="m">Activas</span></div><div><b>'+(s.suspended||0)+'</b><span class="m">Suspendidas</span></div><div><b>'+(s.devices||0)+'</b><span class="m">Equipos</span></div></div>';
+  h+='<div class="card"><b>Nueva licencia</b><input id="cn" placeholder="Nombre del cliente"><textarea id="nt" rows="2" placeholder="Notas (opcional)"></textarea><button id="cr">Crear código</button><div id="nw"></div></div>';
+  h+='<div class="card"><input id="sr" placeholder="Buscar cliente…" value="'+esc(q)+'"><button class="s" id="sb">Buscar</button><button class="s" id="lo">Salir</button></div>';
+  data.licenses.forEach(function(l){
+    var devs=data.devices.filter(function(d){return d.license_id===l.id;});
+    var act=devs.filter(function(d){return !d.released_at;})[0];
+    h+='<div class="card"><b>'+esc(l.customer_name)+'</b> <span class="'+(l.status==="active"?"ok":"bad")+'">'+(l.status==="active"?"● Activa":"● Suspendida")+'</span><div class="m">Creada: '+fd(l.created_at)+(l.notes?'<br>'+esc(l.notes):'')+'</div>';
+    h+='<div class="m" style="margin:6px 0">'+(act?'Equipo: '+esc((act.device_label||"").slice(0,60))+'<br>Activado: '+fd(act.activated_at)+' · Última validación: '+fd(act.last_validated_at):'Sin equipo activado')+'</div>';
+    h+=(l.status==="active"?'<button class="d" data-a="sus" data-id="'+l.id+'">Suspender</button>':'<button data-a="rea" data-id="'+l.id+'">Reactivar</button>');
+    if(act)h+='<button class="s" data-a="rel" data-id="'+act.id+'">Liberar equipo</button>';
+    h+='<button class="s" data-a="his" data-id="'+l.id+'">Historial</button>';
+    if(shown===l.id&&hist[l.id])h+='<div class="m" style="margin-top:8px">'+hist[l.id].map(function(e){return fd(e.created_at)+' · '+esc(e.event_type)+(e.detail&&e.detail.reason?' ('+esc(e.detail.reason)+')':'');}).join('<br>')+'</div>';
+    h+='</div>';
+  });
+  if(!data.licenses.length)h+='<p class="m">Aún no hay licencias.</p>';
+  app.innerHTML=h;
+  document.getElementById("lo").onclick=function(){tok=null;login();};
+  document.getElementById("sb").onclick=function(){q=document.getElementById("sr").value.trim();load();};
+  document.getElementById("cr").onclick=function(){
+    var n=document.getElementById("cn").value.trim();if(!n){document.getElementById("nw").innerHTML='<div class="bad">Escribe el nombre del cliente.</div>';return;}
+    api({action:"create",customerName:n,notes:document.getElementById("nt").value}).then(function(r){
+      if(!r.ok){document.getElementById("nw").innerHTML='<div class="bad">'+esc(r.error||"Error")+'</div>';return;}
+      load();setTimeout(function(){var w=document.getElementById("nw");if(w){w.innerHTML='<div class="code" id="cc">'+esc(r.code)+'</div><div class="m">Guárdalo ahora: solo se muestra una vez.</div><button id="cp">Copiar</button>';document.getElementById("cp").onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(r.code);this.textContent="Copiado";};}},700);
+    });
+  };
+  Array.prototype.forEach.call(app.querySelectorAll("button[data-a]"),function(b){b.onclick=function(){
+    var a=b.dataset.a,id=b.dataset.id;
+    if(a==="sus"){if(!confirm("¿Suspender esta licencia?"))return;api({action:"set_status",licenseId:id,status:"suspended"}).then(load);}
+    else if(a==="rea")api({action:"set_status",licenseId:id,status:"active"}).then(load);
+    else if(a==="rel"){if(!confirm("¿Liberar el equipo? El cliente podrá activar en otro dispositivo."))return;api({action:"release_device",deviceId:id}).then(load);}
+    else if(a==="his"){shown=id;api({action:"history",licenseId:id}).then(function(r){hist[id]=r.events||[];draw();});}
+  };});
+}
+login();
+</script></body></html>

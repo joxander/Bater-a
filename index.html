@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Monitor de baterías</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1419;color:#e8edf2;font:16px/1.4 -apple-system,system-ui,sans-serif;padding:20px}
+.c{width:100%;max-width:380px;background:#1a222b;border:1px solid #2a3642;border-radius:16px;padding:22px}
+h1{font-size:20px;margin:0 0 6px}p{color:#9fb0c0;margin:0 0 14px;font-size:14px}
+input{width:100%;padding:13px;border-radius:10px;border:1px solid #33414f;background:#0f1419;color:#fff;font-size:17px;letter-spacing:1px;text-transform:uppercase}
+button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:#2f9e6e;color:#fff;font-size:16px;font-weight:600}
+button:disabled{opacity:.5}.e{color:#ff8a80;font-size:14px;margin-top:10px;min-height:20px}
+.sp{width:28px;height:28px;border:3px solid #33414f;border-top-color:#2f9e6e;border-radius:50%;animation:s 1s linear infinite;margin:0 auto 10px}@keyframes s{to{transform:rotate(360deg)}}
+</style></head><body>
+<div class="c" id="box"><div class="sp"></div><p style="text-align:center;margin:0">Cargando…</p></div>
+<script>
+(function(){
+var FN="https://ikuejvqpzewukuljeroj.supabase.co/functions/v1/must-license";
+var KEY="sb_publishable_99v1o0TOlp7gtq1CRNSfXA_JVPu9mFK";
+var GRACE=14*86400000;
+var box=document.getElementById("box");
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}return null;}
+var inst=ls("mustInst");
+if(!inst||inst.length<16){inst=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));ls("mustInst",inst);}
+var MSG={invalid_code:"Código no válido. Revisa que esté bien escrito.",suspended:"Esta licencia está suspendida. Contacta a tu proveedor.",device_limit:"Esta licencia ya está activa en otro dispositivo. Pide que la liberen para cambiarla.",not_activated:"Este dispositivo ya no está autorizado. Vuelve a ingresar el código o contacta a tu proveedor.",rate_limited:"Demasiados intentos. Espera una hora e inténtalo de nuevo.",invalid_request:"Código con formato no válido.",service_unavailable:"Servicio no disponible, inténtalo más tarde.",origin_not_allowed:"Acceso no permitido desde esta dirección."};
+function call(action,code){
+  var ctl=new AbortController();var t=setTimeout(function(){ctl.abort();},12000);
+  return fetch(FN,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json","apikey":KEY},body:JSON.stringify({action:action,code:code,installationId:inst,deviceLabel:(navigator.userAgent||"").slice(0,120)})})
+   .then(function(r){clearTimeout(t);return r.json();}).catch(function(e){clearTimeout(t);return {net:true};});
+}
+function run(html){document.open();document.write(html);document.close();}
+function form(msg,code){
+  box.innerHTML='<h1>🔋 Monitor de baterías</h1><p>Ingresa tu código de licencia para activar la app en este dispositivo.</p><input id="cd" placeholder="MUST-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><button id="go">Activar</button><div class="e" id="er"></div>';
+  var cd=document.getElementById("cd"),er=document.getElementById("er"),go=document.getElementById("go");
+  if(code)cd.value=code;if(msg)er.textContent=msg;
+  go.onclick=function(){
+    var c=cd.value.trim().toUpperCase();if(!c)return;
+    go.disabled=true;er.textContent="Activando…";
+    call("activate",c).then(function(r){
+      if(r.net){er.textContent="Sin conexión. Necesitas internet para activar.";go.disabled=false;return;}
+      if(!r.ok){er.textContent=MSG[r.reason]||"No se pudo activar.";go.disabled=false;return;}
+      ls("mustCode",c);start();
+    });
+  };
+}
+function start(){
+  var code=ls("mustCode");
+  if(!code){form();return;}
+  call("load",code).then(function(r){
+    if(r.ok&&r.html){ls("mustCache",JSON.stringify({t:Date.now(),h:r.html}));run(r.html);return;}
+    if(r.net||r.reason==="service_unavailable"){
+      var c=null;try{c=JSON.parse(ls("mustCache")||"null");}catch(e){}
+      if(c&&c.h&&Date.now()-c.t<GRACE){run(c.h);return;}
+      box.innerHTML='<h1>Sin conexión</h1><p>Conéctate a internet para validar tu licencia. Después podrás usar la app sin internet por unos días.</p><button onclick="location.reload()">Reintentar</button>';
+      return;
+    }
+    ls("mustCache",null);
+    if(r.reason==="not_activated"||r.reason==="invalid_code"||r.reason==="suspended"||r.reason==="device_limit"){
+      ls("mustCode",null);form(MSG[r.reason],code);return;
+    }
+    form(MSG[r.reason]||"No se pudo validar la licencia.",code);
+  });
+}
+start();
+})();
+</script></body></html>
